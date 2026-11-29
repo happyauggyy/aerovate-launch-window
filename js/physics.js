@@ -39,7 +39,13 @@ function createRocket(summary, rules) {
     rcs: rules.rcsSeconds, // steering-thruster gas left (seconds)
     q: 0,                // dynamic pressure (aerodynamic stress), pascals
     launched: false,
+    lostControl: false,  // true after oversteering: the rocket tumbles back to Earth
   };
+}
+
+/* How far the rocket can lean before it flips: 60° with no fins, up to 80° with large fins. */
+function criticalTilt(r, rules) {
+  return rules.criticalTilt + 20 * r.stability;
 }
 
 /*
@@ -49,10 +55,27 @@ function createRocket(summary, rules) {
  */
 function stepRocket(r, input, dt, time, rules) {
   // 1. Player controls: lean left/right and change the throttle.
-  const turnRate = 40 + 30 * r.stability;               // degrees per second
-  r.angle += input.steer * turnRate * dt;
-  if (input.steer === 0) r.angle *= 1 - (0.6 + 1.5 * r.stability) * dt; // fins straighten it out
-  r.angle = Math.max(-rules.maxTilt, Math.min(rules.maxTilt, r.angle));
+  if (r.lostControl) {
+    // Oversteered: the air flips the rocket over and it noses down toward Earth.
+    const side = r.angle >= 0 ? 1 : -1;
+    r.angle = side * Math.min(180, Math.abs(r.angle) + 90 * dt);
+    input = { steer: 0, throttleChange: 0 };              // the controls no longer respond
+  } else {
+    const turnRate = 40 + 30 * r.stability;             // degrees per second
+    const leaningFurther = input.steer !== 0 && Math.sign(input.steer) === Math.sign(r.angle);
+    if (Math.abs(r.angle) >= rules.safeTilt && leaningFurther) {
+      // Past the safe lean the rocket keeps tipping slowly: this is oversteering.
+      r.angle += input.steer * rules.oversteerRate * dt;
+    } else {
+      r.angle += input.steer * turnRate * dt;
+      if (input.steer === 0) r.angle *= 1 - (0.6 + 1.5 * r.stability) * dt; // fins straighten it out
+      if (Math.abs(r.angle) > rules.safeTilt && input.steer !== 0) {
+        r.angle = Math.sign(r.angle) * rules.safeTilt;  // fast steering stops at the safe lean
+      }
+    }
+    // Lean too far and you lose control. Fins give you more margin.
+    if (Math.abs(r.angle) > criticalTilt(r, rules)) r.lostControl = true;
+  }
   r.throttle = Math.max(0, Math.min(1, r.throttle + input.throttleChange * 0.8 * dt));
 
   // 2. Engine: only pushes while there is fuel.
@@ -78,15 +101,19 @@ function stepRocket(r, input, dt, time, rules) {
   let fx = thrust * Math.sin(rad) + dragX;
 
   // Steering thrusters (RCS): small side jets that work even with the engine off.
-  if (r.launched && input.steer !== 0 && r.rcs > 0) {
+  if (r.launched && !r.lostControl && input.steer !== 0 && r.rcs > 0) {
     fx += input.steer * rules.rcsAccel * mass;
     r.rcs = Math.max(0, r.rcs - Math.abs(input.steer) * dt);
   }
 
   // Without fins, fast flight through thick air makes the rocket wobble.
-  if (r.launched && r.stability < 1) {
+  if (r.launched && !r.lostControl && r.stability < 1) {
     const shake = (1 - r.stability) * Math.min(r.q / 10000, 2);
-    r.angle += (Math.random() - 0.5) * shake * 120 * dt;
+    // Only below the safe lean, so wobble never causes (or cancels) an oversteer.
+    if (Math.abs(r.angle) < rules.safeTilt) {
+      r.angle += (Math.random() - 0.5) * shake * 120 * dt;
+      r.angle = Math.max(-rules.safeTilt, Math.min(rules.safeTilt, r.angle));
+    }
   }
 
   const fy = thrust * Math.cos(rad) + dragY - mass * rules.gravity;
@@ -107,5 +134,5 @@ function stepRocket(r, input, dt, time, rules) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { airDensity, windAt, createRocket, stepRocket };
+  module.exports = { airDensity, windAt, criticalTilt, createRocket, stepRocket };
 }

@@ -77,11 +77,45 @@ test("the Titan engine at full throttle exceeds Max-Q (the player must throttle 
   assert.ok(overstress > 0);
 });
 
-test("tilt never goes past the maximum", () => {
+test("a quick tap of steering stops at the safe lean", () => {
   const rocket = createRocket(summarizeBuild(DEFAULT), RULES);
   rocket.launched = true;
-  for (let i = 0; i < 600; i++) stepRocket(rocket, { steer: 1, throttleChange: 0 }, 1 / 60, i / 60, RULES);
-  assert.ok(Math.abs(rocket.angle) <= RULES.maxTilt + 1e-9);
+  // Hold steer only until the rocket reaches the safe lean.
+  for (let i = 0; rocket.angle < RULES.safeTilt && i < 600; i++) {
+    stepRocket(rocket, { steer: 1, throttleChange: 0 }, 1 / 60, i / 60, RULES);
+  }
+  assert.strictEqual(rocket.angle, RULES.safeTilt, "fast steering stops exactly at the safe lean");
+  assert.strictEqual(rocket.lostControl, false);
+});
+
+test("holding steer too long oversteers: control is lost and the rocket noses down", () => {
+  const rocket = createRocket(summarizeBuild(DEFAULT), RULES);
+  rocket.launched = true;
+  let t = 0;
+  for (; t < 30 && !rocket.lostControl; t += 1 / 60) stepRocket(rocket, { steer: 1, throttleChange: 0 }, 1 / 60, t, RULES);
+  assert.ok(rocket.lostControl, "should have lost control");
+  for (let i = 0; i < 300; i++) stepRocket(rocket, { steer: -1, throttleChange: 0 }, 1 / 60, t, RULES);
+  assert.strictEqual(rocket.angle, 180, "steering no longer helps once control is lost");
+});
+
+test("fins give more time before oversteering", () => {
+  const timeToFlip = (fins) => {
+    const rocket = createRocket(summarizeBuild({ ...DEFAULT, fins }), RULES);
+    rocket.launched = true;
+    let t = 0;
+    while (!rocket.lostControl && t < 60) { stepRocket(rocket, { steer: 1, throttleChange: 0 }, 1 / 60, t, RULES); t += 1 / 60; }
+    return t;
+  };
+  assert.ok(timeToFlip("large") > timeToFlip("none"));
+});
+
+test("letting go of steering before the limit recovers the rocket", () => {
+  const rocket = createRocket(summarizeBuild(DEFAULT), RULES);
+  rocket.launched = true;
+  for (let i = 0; i < 120; i++) stepRocket(rocket, { steer: 1, throttleChange: 0 }, 1 / 60, i / 60, RULES);
+  assert.ok(Math.abs(rocket.angle) > RULES.safeTilt && !rocket.lostControl);
+  for (let i = 0; i < 300; i++) stepRocket(rocket, { steer: 0, throttleChange: 0 }, 1 / 60, i / 60, RULES);
+  assert.ok(Math.abs(rocket.angle) < 10 && !rocket.lostControl);
 });
 
 test("every build in the catalogue has a valid summary", () => {

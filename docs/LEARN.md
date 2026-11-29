@@ -55,6 +55,8 @@ fast one.
 ### `js/physics.js`: Newton's laws
 `stepRocket()` moves the rocket forward by a tiny slice of time. Step by step:
 1. **Controls:** change the tilt angle and the throttle based on the keys you're holding.
+   - Up to `safeTilt` (40°) steering is fast. Past that, holding the key keeps tipping the rocket slowly (`oversteerRate`). This is **oversteering**.
+   - Past `criticalTilt()` (60°, plus up to 20° more with fins) `r.lostControl` becomes `true`. From then on the controls are ignored and the angle swings toward 180° (nose pointing down). The engine now pushes the rocket **toward** the ground.
 2. **Engine:** if there's fuel, thrust = engine power × throttle, and some fuel gets used up.
 3. **Drag:** air density falls with altitude (`airDensity`). Then
    `q = ½ × density × speed²` is the **dynamic pressure**, and drag = q × Cd × area.
@@ -90,6 +92,7 @@ click or key press, which is why `Sound.init()` is called from input handlers.
 - `updateFlight()` runs physics in small fixed steps, checks collisions, shows the Max-Q warning,
   and decides when the flight ends (success, destroyed, out of fuel, or crashed).
 - **Collisions** are checked in screen pixels (`checkCollisions`), so a hit matches what you see.
+- **Oversteer crash:** when `lostControl` is true, `updateFlight()` waits until the rocket hits the ground (or 10 seconds pass), triggers the explosion, and ends with the `"oversteer"` outcome.
 - `computeScore()` and `endFlight()` fill in the result screen. The best score is saved in `localStorage`.
 
 ---
@@ -116,6 +119,12 @@ forces the interesting decisions.
 **What's Max-Q?**
 Maximum dynamic pressure, q = ½ρv². It's the point in a launch when the air pushes hardest
 on the rocket. Real rockets throttle down through it, and so does the player here.
+
+**How does oversteering work?**
+Steering normally stops at a safe 40° lean. If you keep holding the key, the rocket keeps tipping and a warning flashes. Past a critical angle (60°, more with bigger fins) a flag called `lostControl` turns on. The physics then ignores your input and rotates the rocket nose-down, so the engine drives it into the ground. Letting go before that lets the fins straighten it out. It copies a real effect: once a rocket is far enough sideways in thick air, aerodynamic forces flip it over.
+
+**How did you make sure oversteer isn't unfair?**
+The random wobble of a finless rocket can never push it past the safe lean. Only holding the key can. I also checked in the simulator that a player who reacts to the warning almost never crashes this way.
 
 **How is the best score saved?**
 With `localStorage`, which is wrapped in `try/catch` because some private-browsing modes block it.

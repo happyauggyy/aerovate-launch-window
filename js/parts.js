@@ -43,7 +43,9 @@ const RULES = {
   maxQ: 30000,             // dynamic pressure the hull can take (pascals)
   hull: 3,                 // hits the rocket can survive
   gravity: 9.81,           // m/s^2
-  maxTilt: 40,             // degrees the player can lean the rocket
+  safeTilt: 40,            // degrees you can lean the rocket safely
+  oversteerRate: 6,        // degrees/second it keeps leaning if you hold past safeTilt
+  criticalTilt: 60,        // past this lean (+ up to 20 more with fins) you lose control
   rcsAccel: 12,            // sideways push from the small steering thrusters (m/s^2)
   rcsSeconds: 25,          // how long the steering thrusters' gas lasts (sim seconds)
   stressPerHull: 150000,   // Max-Q overstress (pascal-seconds) that costs one hull point

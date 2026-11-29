@@ -34,6 +34,8 @@ const state = {
   paused: false,
   exploded: false,
   explodeTime: 0,
+  crashOutcome: "destroyed", // why the explosion happened: "destroyed" (hull) or "oversteer"
+  tumbleTime: 0,            // real seconds spent out of control after oversteering
   warnTimer: 0,
   best: loadBest(),
 };
@@ -186,6 +188,8 @@ function startCountdown() {
   state.maxAlt = 0;
   state.exploded = false;
   state.explodeTime = 0;
+  state.crashOutcome = "destroyed";
+  state.tumbleTime = 0;
   state.paused = false;
   state.countdown = 3;
   Renderer.particles = [];
@@ -273,19 +277,39 @@ function updateFlight(realDt) {
   Renderer.updateCamera(r, realDt);
   checkCollisions();
 
-  // Max-Q warning
+  // Warnings: oversteering and Max-Q
   const nearMaxQ = r.q > RULES.maxQ * 0.85;
+  const oversteering = !r.lostControl && Math.abs(r.angle) > RULES.safeTilt;
   state.warnTimer -= realDt;
-  if (nearMaxQ && state.warnTimer <= 0) { Sound.warning(); state.warnTimer = 0.4; }
+  if ((nearMaxQ || oversteering || r.lostControl) && state.warnTimer <= 0 && !state.exploded) {
+    Sound.warning();
+    state.warnTimer = r.lostControl ? 0.2 : 0.4;
+  }
   if (state.exploded) setMessage("");
+  else if (r.lostControl) setMessage("LOST CONTROL! Falling to Earth", true);
+  else if (oversteering) setMessage("OVERSTEER! Let go of the steering", true);
   else if (nearMaxQ) setMessage("MAX-Q! Throttle down", true);
   else if (r.fuel <= 0 && r.vy > 0) setMessage("Engine out: coasting…");
   else setMessage("");
 
   // How does the flight end?
+  if (r.lostControl && !state.exploded) {
+    state.tumbleTime += realDt;
+    // It hits the ground, or (if it flipped very high up) we stop waiting after 10 seconds.
+    if (r.y <= 0 || state.tumbleTime > 10) {
+      state.exploded = true;
+      state.explodeTime = 0;
+      state.crashOutcome = "oversteer";
+      state.shake = 1;
+      Sound.hit();
+      Sound.fail();
+    }
+  }
   if (state.exploded) {
     state.explodeTime += realDt;
-    if (state.explodeTime > 1.2) endFlight("destroyed");
+    if (state.explodeTime > 1.2) endFlight(state.crashOutcome);
+  } else if (r.lostControl) {
+    // Out of control: keep falling until the crash above.
   } else if (r.y >= RULES.targetAltitude) {
     endFlight("success");
   } else if (r.fuel <= 0 && r.vy < 0) {
@@ -316,6 +340,9 @@ function tipFor(outcome) {
   if (outcome === "destroyed") return s.twr > 2.6
     ? "Tip: a powerful engine pushes you too fast in thick air. Hold ↓ when Max-Q flashes."
     : "Tip: watch the warning arrows at the top of the screen and steer early.";
+  if (outcome === "oversteer") return s.fins.id === "large"
+    ? "Tip: tap the steering instead of holding it. When OVERSTEER flashes, let go and the rocket straightens."
+    : "Tip: when OVERSTEER flashes, let go of the steering. Bigger fins give you more time before it flips.";
   if (outcome === "apogee") return s.nose.id === "blunt"
     ? "Tip: an ogive nose cone cuts drag a lot. Or add another fuel tank."
     : "Tip: you ran out of fuel. Add a tank, or keep the rocket pointing straight up to waste less.";
@@ -330,12 +357,14 @@ function endFlight(outcome) {
     destroyed: "Rocket destroyed",
     apogee: "Out of fuel",
     crashed: "Crashed back to Earth",
+    oversteer: "Oversteered!",
   };
   const texts = {
     success: "You crossed the Kármán line, 100 km above the ground. Welcome to space.",
     destroyed: "Too many hits. The hull gave up.",
     apogee: `Your rocket coasted to ${(state.maxAlt / 1000).toFixed(1)} km and started falling back.`,
     crashed: "The rocket came back down before reaching space.",
+    oversteer: `You leaned too far at ${(state.maxAlt / 1000).toFixed(1)} km. The rocket flipped over, nosed down and crashed into the Earth.`,
   };
   $("res-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
   $("res-stars").setAttribute("aria-label", `${stars} of 3 stars`);
@@ -352,7 +381,7 @@ function endFlight(outcome) {
   setMessage("");
   setPhase("result");
   if (outcome === "success") Sound.success();
-  else if (outcome !== "destroyed") Sound.fail();
+  else if (outcome !== "destroyed" && outcome !== "oversteer") Sound.fail();
   $("btn-retry").focus();
 }
 
@@ -362,6 +391,9 @@ function updateHud() {
   $("hud-alt").textContent = (r.y / 1000).toFixed(1);
   $("hud-speed").textContent = `${Math.round(Math.hypot(r.vx, r.vy))} m/s`;
   $("hud-hull").textContent = "♥".repeat(Math.max(0, state.hull)) + "♡".repeat(RULES.hull - Math.max(0, state.hull));
+  const lean = Math.round(Math.abs(r.angle));
+  $("hud-lean").textContent = `${lean}°`;
+  $("hud-lean").className = r.lostControl || lean > RULES.safeTilt ? "bad" : "";
   $("hud-wind").textContent = `${Math.round(windAt(r.y, state.time))} m/s`;
   $("bar-fuel").style.width = `${(r.fuel / state.summary.fuel) * 100}%`;
   $("bar-throttle").style.width = `${r.throttle * 100}%`;

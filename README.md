@@ -1,12 +1,12 @@
 # Aerovate: Launch Window
 
-**Applicant:** _[Your full name]_ · **Registration no.:** _[Your VIT reg. no.]_
+**Applicant:** Augustya S Gautam · **Registration no.:** 26BCE3053
 **Task:** Task 3: Build an event-themed game (theme: **Aerovate**, VIT-Stellar's rocket-building workshop)
-**Live demo:** _[add your GitHub Pages link here]_
+**Live demo:** https://happyauggyy.github.io/aerovate-launch-window/
 
 A browser game where you **design a rocket on a budget, then fly it to the edge of space**.
 You choose an engine, fuel tanks, fins and a nose cone, then launch. On the way up you
-steer, manage the throttle through **Max-Q** (the moment when air pressure on the rocket peaks),
+steer without **oversteering**, manage the throttle through **Max-Q** (the moment when air pressure on the rocket peaks),
 ride out the jet stream, and dodge birds, weather balloons and space debris. Cross the
 **Kármán line at 100 km** to win.
 
@@ -25,6 +25,7 @@ cycle: **build → simulate → launch → learn → rebuild**. The physics uses
 | Max-Q (dynamic pressure, q = ½ρv²) | Going too fast in thick air damages the hull, so you have to throttle down. |
 | Thinning atmosphere | Air density falls with altitude, so drag fades and the sky turns black. |
 | Fins and stability | Without fins the rocket wobbles in thick air and gets pushed around by wind. |
+| Loss of control (oversteer) | Lean past 40° and the rocket keeps tipping. Past 60° (up to 80° with large fins) it flips, noses down and crashes into the Earth. |
 | Jet stream | Strong sideways winds between 8 and 14 km. |
 | RCS thrusters | Small side jets let you steer even after the main engine burns out. |
 | Kármán line | The internationally used edge of space, 100 km up. |
@@ -40,7 +41,8 @@ cycle: **build → simulate → launch → learn → rebuild**. The physics uses
 | Mute | `M` | ♪ button |
 | Restart flight | `R` | "Fly again" |
 
-**Objective:** reach 100 km before the hull breaks or the fuel runs out.
+**Objective:** reach 100 km before the hull breaks or the fuel runs out, without oversteering.
+**Oversteer:** holding a steering key tips the rocket to a safe 40° lean. Keep holding and it keeps tipping, while **OVERSTEER!** flashes and the *Lean* readout turns red. Let go and the fins straighten it out. Hold too long and the rocket loses control, flips over and dives into the ground.
 **Feedback:** the HUD shows altitude, speed, hull hearts, wind, and bars for fuel, throttle, steering gas and air stress.
 A progress bar tracks how close you are to 100 km. Warning arrows at the top of the screen show hazards that are coming up.
 **Scoring:** 1 point per 100 m climbed. Reaching space adds +1000, +250 per hull point left, and +10 per % of fuel left.
@@ -56,6 +58,10 @@ A progress bar tracks how close you are to 100 km. Warning arrows at the top of 
 | Kármán line | Result screen | Phone |
 |---|---|---|
 | ![](docs/screenshots/flight-karman-line.png) | ![](docs/screenshots/result.png) | ![](docs/screenshots/phone.png) |
+
+| Oversteer warning | Lost control, diving to Earth | Oversteer crash result |
+|---|---|---|
+| ![](docs/screenshots/flight-oversteer-warning.png) | ![](docs/screenshots/flight-lost-control.png) | ![](docs/screenshots/result-oversteer.png) |
 
 ## Technology
 
@@ -98,9 +104,10 @@ docs/LEARN.md         walkthrough of how the code works
 
 ## Verification
 
-- **Automated tests:** `node tests/physics.test.js` runs 11 checks (a rocket with TWR below 1 stays on the pad, fuel burns at the right rate, fuel never goes negative, air thins with altitude, the Titan engine overshoots Max-Q at full throttle, tilt is limited, hazards spawn and get cleaned up). All 11 pass.
+- **Automated tests:** `node tests/physics.test.js` runs 14 checks (a rocket with TWR below 1 stays on the pad, fuel burns at the right rate, fuel never goes negative, air thins with altitude, the Titan engine overshoots Max-Q at full throttle, fast steering stops at the safe lean, holding steer causes loss of control and the controls stop responding, fins delay the flip, letting go recovers the rocket, hazards spawn and get cleaned up). All 14 pass.
 - **Balance testing:** a script simulated every affordable rocket build to check that some builds succeed, some fail, and the most powerful engine needs throttle control. That's why a 5-tank Spark can't lift off and a full-throttle Titan breaks itself.
-- **Browser testing:** played through in headless Chromium at desktop size (1280×760) and phone size (390×844), from title to builder to launch to a successful flight and the result screen, with no console errors and no sideways scrolling on the phone.
+- **Browser testing:** played through in headless Chromium at desktop size (1280×760) and phone size (390×844), from title to builder to launch to a successful flight and the result screen, with no console errors and no sideways scrolling on the phone. A second browser run held the steering key down to check the full oversteer sequence: warning, then loss of control, then a nose-down dive, a crash and the "Oversteered!" result.
+- **Oversteer balance:** in the flight simulator, a player who lets go when the warning flashes almost never oversteers. Only ignoring the warning causes the crash.
 
 ## Known limitations
 
