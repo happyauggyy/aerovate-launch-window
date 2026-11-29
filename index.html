@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Aerovate: Launch Window</title>
+  <meta name="description" content="Build a rocket, manage Max-Q, dodge debris and reach the edge of space. A game themed on VIT-Stellar's Aerovate rocketry workshop.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="app">
+    <canvas id="game" aria-label="Rocket flight view"></canvas>
+
+    <!-- Flight HUD: numbers and bars shown while flying -->
+    <div id="hud" hidden>
+      <div class="hud-panel hud-left">
+        <div class="hud-big"><span id="hud-alt">0.0</span><small> km</small></div>
+        <div class="hud-row"><span>Speed</span><b id="hud-speed">0 m/s</b></div>
+        <div class="hud-row"><span>Hull</span><b id="hud-hull" aria-label="Hull points"></b></div>
+        <div class="hud-row"><span>Wind</span><b id="hud-wind">0 m/s</b></div>
+      </div>
+      <div class="hud-panel hud-right">
+        <label>Fuel<div class="bar"><i id="bar-fuel"></i></div></label>
+        <label>Throttle<div class="bar"><i id="bar-throttle"></i></div></label>
+        <label>Steering gas (RCS)<div class="bar"><i id="bar-rcs"></i></div></label>
+        <label>Air stress (Max-Q)<div class="bar bar-danger"><i id="bar-stress"></i></div></label>
+      </div>
+      <div class="progress" aria-hidden="true"><i id="bar-progress"></i><span>100 km</span></div>
+      <button id="btn-pause" class="hud-btn" aria-label="Pause">II</button>
+      <button id="btn-mute" class="hud-btn" aria-label="Mute sound">♪</button>
+    </div>
+
+    <div id="message" role="status" aria-live="assertive"></div>
+
+    <!-- Screen 1: title + how to play -->
+    <section id="screen-title" class="overlay">
+      <div class="card">
+        <p class="eyebrow">VIT-Stellar · Aerovate</p>
+        <h1>Launch Window</h1>
+        <p class="lead">Build a rocket on a budget, fly it through the atmosphere, and reach the
+          <b>Kármán line</b>, 100 km up, where space begins.</p>
+        <ul class="howto">
+          <li><b>Build:</b> choose an engine, fuel tanks, fins and a nose cone. You get 1000 credits.</li>
+          <li><b>Fly:</b> <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd> throttle · <kbd>Z</kbd> full power · <kbd>X</kbd> engine off</li>
+          <li><b>Survive:</b> dodge birds, weather balloons and space debris. Ease off the throttle when the <b>Max-Q</b> warning flashes, or the air itself will break your rocket.</li>
+          <li><kbd>P</kbd> pause · <kbd>M</kbd> mute · <kbd>R</kbd> restart. On a phone, use the on-screen buttons.</li>
+        </ul>
+        <button id="btn-start" class="primary">Start building</button>
+        <p class="best">Best score: <b id="best-title">0</b></p>
+      </div>
+    </section>
+
+    <!-- Screen 2: the rocket builder (options are filled in by main.js) -->
+    <section id="screen-build" class="overlay" hidden>
+      <div class="card card-wide">
+        <h2>Build your rocket</h2>
+        <div class="build-grid">
+          <div class="build-options">
+            <fieldset><legend>Engine</legend><div id="opt-engine" class="choices"></div></fieldset>
+            <fieldset>
+              <legend>Fuel tanks</legend>
+              <div class="stepper">
+                <button id="tank-minus" aria-label="Remove a fuel tank">−</button>
+                <output id="tank-count">3</output>
+                <button id="tank-plus" aria-label="Add a fuel tank">+</button>
+                <span class="hint">300 kg fuel each · 90 credits</span>
+              </div>
+            </fieldset>
+            <fieldset><legend>Fins</legend><div id="opt-fins" class="choices"></div></fieldset>
+            <fieldset><legend>Nose cone</legend><div id="opt-nose" class="choices"></div></fieldset>
+          </div>
+          <aside class="build-stats" aria-live="polite">
+            <canvas id="preview" width="120" height="200" aria-hidden="true"></canvas>
+            <dl>
+              <dt>Cost</dt><dd id="st-cost"></dd>
+              <dt>Launch mass</dt><dd id="st-mass"></dd>
+              <dt title="Thrust-to-weight ratio. Must be above 1 to lift off.">Thrust ÷ weight</dt><dd id="st-twr"></dd>
+              <dt title="Total speed change the fuel can give, ignoring air and gravity.">Δv (delta-v)</dt><dd id="st-dv"></dd>
+              <dt>Burn time</dt><dd id="st-burn"></dd>
+            </dl>
+            <p id="st-warning" class="warning"></p>
+            <button id="btn-launch" class="primary">Go to launch pad</button>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screen 3: results -->
+    <section id="screen-result" class="overlay" hidden>
+      <div class="card">
+        <p class="stars" id="res-stars" aria-label="Stars earned"></p>
+        <h2 id="res-title"></h2>
+        <p id="res-text" class="lead"></p>
+        <dl class="result-stats">
+          <dt>Highest altitude</dt><dd id="res-alt"></dd>
+          <dt>Mission time</dt><dd id="res-time"></dd>
+          <dt>Fuel left</dt><dd id="res-fuel"></dd>
+          <dt>Hull left</dt><dd id="res-hull"></dd>
+          <dt>Score</dt><dd id="res-score"></dd>
+          <dt>Best score</dt><dd id="res-best"></dd>
+        </dl>
+        <p id="res-tip" class="tip"></p>
+        <div class="row">
+          <button id="btn-retry" class="primary">Fly again</button>
+          <button id="btn-rebuild">Change rocket</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-pause" class="overlay" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <div class="row">
+          <button id="btn-resume" class="primary">Resume</button>
+          <button id="btn-quit">Back to builder</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Touch controls for phones and tablets -->
+    <div id="touch" hidden>
+      <div class="touch-group">
+        <button data-key="left" aria-label="Steer left">◀</button>
+        <button data-key="right" aria-label="Steer right">▶</button>
+      </div>
+      <div class="touch-group">
+        <button data-key="down" aria-label="Throttle down">−</button>
+        <button data-key="up" aria-label="Throttle up">+</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Scripts load in order: data, then physics, then everything that uses them. -->
+  <script src="js/parts.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/hazards.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
